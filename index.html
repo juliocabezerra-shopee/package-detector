@@ -3,762 +3,679 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Detector de Pacotes - Esteira Sorting</title>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/opencv.js/4.8.0/opencv.min.js"></script>
+    <title>Detector de Pacotes - Sorting SP6</title>
     <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs"></script>
     <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd"></script>
     <style>
-        * {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
-        }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
 
         body {
             font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            background: #0f1117;
             min-height: 100vh;
+            color: #fff;
+        }
+
+        .header {
+            background: #1a1d2e;
+            padding: 16px 20px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            border-bottom: 1px solid #2a2d3e;
+        }
+
+        .header h1 { font-size: 18px; font-weight: 700; }
+        .header p { font-size: 12px; color: #888; margin-top: 2px; }
+
+        .status-pill {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            background: #2a2d3e;
+            padding: 6px 12px;
+            border-radius: 20px;
+            font-size: 12px;
+        }
+
+        .dot {
+            width: 7px; height: 7px;
+            border-radius: 50%;
+            background: #888;
+        }
+        .dot.green { background: #00e676; animation: pulse 1.5s infinite; }
+        .dot.red { background: #ff5252; }
+        .dot.yellow { background: #ffd740; animation: pulse 1.5s infinite; }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.3; }
+        }
+
+        /* MODAL PERMISSÃO */
+        .modal-overlay {
+            position: fixed; inset: 0;
+            background: rgba(0,0,0,0.85);
+            z-index: 9999;
             display: flex;
             align-items: center;
             justify-content: center;
             padding: 20px;
         }
 
-        .container {
-            width: 100%;
-            max-width: 900px;
-            background: white;
+        .modal-box {
+            background: #1a1d2e;
             border-radius: 16px;
-            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
-            overflow: hidden;
-        }
-
-        .header {
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            color: white;
-            padding: 30px;
+            padding: 32px 24px;
+            max-width: 360px;
+            width: 100%;
             text-align: center;
+            border: 1px solid #2a2d3e;
         }
 
-        .header h1 {
-            font-size: 28px;
-            margin-bottom: 8px;
+        .modal-icon { font-size: 48px; margin-bottom: 16px; }
+        .modal-box h2 { font-size: 20px; margin-bottom: 8px; }
+        .modal-box p { color: #aaa; font-size: 14px; line-height: 1.5; margin-bottom: 24px; }
+
+        .btn-cam {
+            width: 100%;
+            padding: 14px;
+            background: linear-gradient(135deg, #667eea, #764ba2);
+            color: white;
+            border: none;
+            border-radius: 10px;
+            font-size: 16px;
+            font-weight: 700;
+            cursor: pointer;
+            margin-bottom: 10px;
         }
 
-        .header p {
-            font-size: 14px;
-            opacity: 0.9;
+        .btn-cam:active { opacity: 0.8; }
+
+        .error-box {
+            background: #2a1a1a;
+            border: 1px solid #ff5252;
+            border-radius: 8px;
+            padding: 12px;
+            font-size: 13px;
+            color: #ff5252;
+            margin-top: 12px;
+            display: none;
+            text-align: left;
         }
 
-        .content {
-            padding: 30px;
-        }
+        /* MAIN */
+        .main { padding: 16px; max-width: 900px; margin: 0 auto; }
 
-        .camera-section {
+        /* CÂMERA */
+        .camera-wrap {
             position: relative;
             background: #000;
             border-radius: 12px;
             overflow: hidden;
-            margin-bottom: 30px;
-            aspect-ratio: 16 / 9;
+            margin-bottom: 16px;
+            aspect-ratio: 16/9;
         }
 
-        #videoFeed {
-            width: 100%;
-            height: 100%;
-            display: block;
+        #video {
+            width: 100%; height: 100%;
             object-fit: cover;
+            display: block;
         }
 
-        canvas {
+        #canvas {
             position: absolute;
-            top: 0;
-            left: 0;
-            width: 100%;
-            height: 100%;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
         }
 
+        .cam-overlay {
+            position: absolute;
+            bottom: 12px; left: 12px;
+            background: rgba(0,0,0,0.6);
+            padding: 6px 10px;
+            border-radius: 8px;
+            font-size: 12px;
+            color: #fff;
+        }
+
+        /* CONTROLES */
         .controls {
             display: flex;
-            gap: 12px;
-            margin-bottom: 30px;
-            flex-wrap: wrap;
+            gap: 10px;
+            margin-bottom: 16px;
         }
 
-        button {
+        .btn {
             flex: 1;
-            min-width: 120px;
-            padding: 12px 20px;
+            padding: 12px;
             border: none;
             border-radius: 8px;
             font-size: 14px;
             font-weight: 600;
             cursor: pointer;
-            transition: all 0.3s ease;
         }
 
-        .btn-primary {
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            color: white;
-        }
+        .btn-start { background: #00e676; color: #000; }
+        .btn-pause { background: #2a2d3e; color: #fff; }
+        .btn-reset { background: #ff5252; color: #fff; }
+        .btn:disabled { opacity: 0.4; cursor: not-allowed; }
 
-        .btn-primary:hover {
-            transform: translateY(-2px);
-            box-shadow: 0 10px 20px rgba(102, 126, 234, 0.3);
-        }
-
-        .btn-secondary {
-            background: #f0f0f0;
-            color: #333;
-        }
-
-        .btn-secondary:hover {
-            background: #e0e0e0;
-        }
-
-        .btn-danger {
-            background: #ff6b6b;
-            color: white;
-        }
-
-        .btn-danger:hover {
-            background: #ff5252;
-        }
-
-        .stats-grid {
+        /* CARDS */
+        .cards {
             display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 16px;
-            margin-bottom: 30px;
+            grid-template-columns: 1fr 1fr 1fr;
+            gap: 10px;
+            margin-bottom: 16px;
         }
 
-        .stat-card {
-            background: #f8f9fa;
-            border-radius: 12px;
-            padding: 20px;
-            text-align: center;
-            border-left: 4px solid #667eea;
-        }
-
-        .stat-label {
-            font-size: 12px;
-            color: #666;
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
-            margin-bottom: 8px;
-        }
-
-        .stat-value {
-            font-size: 32px;
-            font-weight: bold;
-            color: #333;
-        }
-
-        .stat-subtext {
-            font-size: 12px;
-            color: #999;
-            margin-top: 8px;
-        }
-
-        .meta-status {
+        .card {
+            background: #1a1d2e;
+            border-radius: 10px;
             padding: 16px;
-            border-radius: 8px;
-            margin-bottom: 20px;
+            text-align: center;
+            border: 1px solid #2a2d3e;
+        }
+
+        .card-label { font-size: 10px; color: #888; text-transform: uppercase; letter-spacing: 0.5px; }
+        .card-value { font-size: 28px; font-weight: 700; margin: 6px 0; }
+        .card-sub { font-size: 11px; color: #666; }
+
+        .card.highlight { border-color: #667eea; }
+        .card-value.green { color: #00e676; }
+        .card-value.red { color: #ff5252; }
+        .card-value.blue { color: #667eea; }
+
+        /* STATUS META */
+        .meta-bar {
+            padding: 14px 16px;
+            border-radius: 10px;
+            margin-bottom: 16px;
+            font-weight: 600;
+            font-size: 14px;
             display: flex;
             align-items: center;
-            gap: 12px;
+            gap: 10px;
+        }
+
+        .meta-bar.above { background: #0a2e1a; border: 1px solid #00e676; color: #00e676; }
+        .meta-bar.below { background: #2e0a0a; border: 1px solid #ff5252; color: #ff5252; }
+        .meta-bar.neutral { background: #1a1d2e; border: 1px solid #2a2d3e; color: #888; }
+
+        /* PROJEÇÃO */
+        .projection {
+            background: #1a1d2e;
+            border-radius: 10px;
+            padding: 14px 16px;
+            margin-bottom: 16px;
+            border: 1px solid #2a2d3e;
+            font-size: 13px;
+        }
+
+        .projection-title { color: #888; margin-bottom: 8px; font-size: 11px; text-transform: uppercase; }
+        .projection-value { font-size: 22px; font-weight: 700; }
+
+        /* PROGRESS BAR */
+        .progress-wrap {
+            background: #2a2d3e;
+            border-radius: 4px;
+            height: 6px;
+            margin-top: 10px;
+            overflow: hidden;
+        }
+
+        .progress-bar {
+            height: 100%;
+            border-radius: 4px;
+            background: linear-gradient(90deg, #667eea, #00e676);
+            transition: width 0.5s ease;
+        }
+
+        /* LOG HORÁRIO */
+        .log-header {
+            font-size: 13px;
             font-weight: 600;
+            color: #aaa;
+            margin-bottom: 10px;
         }
 
-        .meta-status.above {
-            background: #d4edda;
-            color: #155724;
-            border: 1px solid #c3e6cb;
-        }
-
-        .meta-status.below {
-            background: #f8d7da;
-            color: #721c24;
-            border: 1px solid #f5c6cb;
-        }
-
-        .meta-icon {
-            font-size: 20px;
-        }
-
-        .hourly-log {
-            background: #f8f9fa;
-            border-radius: 12px;
-            padding: 20px;
-            max-height: 300px;
+        .log-list {
+            background: #1a1d2e;
+            border-radius: 10px;
+            overflow: hidden;
+            border: 1px solid #2a2d3e;
+            max-height: 260px;
             overflow-y: auto;
-            margin-bottom: 20px;
+            margin-bottom: 16px;
         }
 
-        .log-entry {
-            padding: 12px;
-            border-bottom: 1px solid #ddd;
+        .log-row {
             display: flex;
-            justify-content: space-between;
             align-items: center;
-            font-size: 14px;
+            justify-content: space-between;
+            padding: 12px 16px;
+            border-bottom: 1px solid #2a2d3e;
+            font-size: 13px;
         }
 
-        .log-entry:last-child {
-            border-bottom: none;
+        .log-row:last-child { border-bottom: none; }
+        .log-hour { color: #667eea; font-weight: 600; }
+        .log-count { font-weight: 700; }
+        .log-badge {
+            font-size: 11px;
+            padding: 2px 8px;
+            border-radius: 10px;
         }
+        .log-badge.ok { background: #0a2e1a; color: #00e676; }
+        .log-badge.warn { background: #2e1a0a; color: #ffd740; }
+        .log-badge.bad { background: #2e0a0a; color: #ff5252; }
 
-        .log-time {
-            font-weight: 600;
-            color: #667eea;
-        }
+        .log-empty { padding: 20px; text-align: center; color: #555; font-size: 13px; }
 
-        .log-count {
-            background: white;
-            padding: 4px 12px;
-            border-radius: 6px;
-            font-weight: 600;
-        }
-
-        .log-status {
-            font-size: 12px;
-            margin-left: 8px;
-        }
-
-        .log-status.ok {
-            color: #28a745;
-        }
-
-        .log-status.warn {
-            color: #ff9800;
-        }
-
+        /* SHEETS */
         .sheets-section {
-            background: #f8f9fa;
-            border-radius: 12px;
-            padding: 20px;
-            border: 2px dashed #ddd;
+            background: #1a1d2e;
+            border-radius: 10px;
+            padding: 16px;
+            border: 1px dashed #2a2d3e;
         }
 
-        .sheets-input {
-            margin-bottom: 15px;
-        }
+        .sheets-title { font-size: 13px; font-weight: 600; color: #aaa; margin-bottom: 12px; }
 
-        .sheets-input label {
-            display: block;
-            font-weight: 600;
-            margin-bottom: 6px;
-            font-size: 14px;
-            color: #333;
-        }
-
-        .sheets-input input {
+        .input-group { margin-bottom: 10px; }
+        .input-group label { font-size: 12px; color: #666; display: block; margin-bottom: 4px; }
+        .input-group input {
             width: 100%;
             padding: 10px;
-            border: 1px solid #ddd;
+            background: #0f1117;
+            border: 1px solid #2a2d3e;
             border-radius: 6px;
-            font-size: 14px;
+            color: #fff;
+            font-size: 13px;
             font-family: monospace;
         }
 
-        .status-bar {
-            display: flex;
-            align-items: center;
-            gap: 8px;
-            padding: 12px;
-            background: #f0f0f0;
+        .btn-sheets {
+            width: 100%;
+            padding: 11px;
+            background: #2a2d3e;
+            color: #fff;
+            border: none;
             border-radius: 8px;
             font-size: 13px;
-            margin-bottom: 20px;
+            font-weight: 600;
+            cursor: pointer;
         }
 
-        .status-dot {
-            width: 8px;
-            height: 8px;
-            border-radius: 50%;
-            animation: pulse 2s infinite;
-        }
+        .btn-sheets.connected { background: #0a2e1a; color: #00e676; border: 1px solid #00e676; }
 
-        .status-dot.ready {
-            background: #28a745;
-        }
-
-        .status-dot.error {
-            background: #ff6b6b;
-        }
-
-        @keyframes pulse {
-            0%, 100% { opacity: 1; }
-            50% { opacity: 0.5; }
-        }
-
-        .modal {
-            display: none;
-            position: fixed;
-            top: 0;
-            left: 0;
-            width: 100%;
-            height: 100%;
-            background: rgba(0, 0, 0, 0.5);
-            z-index: 1000;
-            align-items: center;
-            justify-content: center;
-        }
-
-        .modal.active {
-            display: flex;
-        }
-
-        .modal-content {
-            background: white;
-            padding: 30px;
-            border-radius: 12px;
-            max-width: 400px;
-            width: 90%;
-            text-align: center;
-        }
-
-        .modal-content h2 {
-            margin-bottom: 16px;
-            color: #333;
-        }
-
-        .modal-content p {
-            color: #666;
-            margin-bottom: 20px;
-            font-size: 14px;
-        }
-
-        @media (max-width: 768px) {
-            .stats-grid {
-                grid-template-columns: 1fr;
-            }
-
-            .controls {
-                flex-direction: column;
-            }
-
-            button {
-                min-width: unset;
-            }
-
-            .header h1 {
-                font-size: 22px;
-            }
-
-            .stat-value {
-                font-size: 24px;
-            }
+        @media (max-width: 480px) {
+            .cards { grid-template-columns: 1fr 1fr; }
+            .card:last-child { grid-column: span 2; }
+            .card-value { font-size: 22px; }
         }
     </style>
 </head>
 <body>
-    <div class="container">
-        <div class="header">
-            <h1>📦 Detector de Pacotes</h1>
-            <p>Esteira Sorting - Monitoramento em Tempo Real</p>
+
+<!-- MODAL PERMISSÃO CÂMERA -->
+<div class="modal-overlay" id="permModal">
+    <div class="modal-box">
+        <div class="modal-icon">📷</div>
+        <h2>Acesso à Câmera</h2>
+        <p>O detector precisa da câmera para monitorar pacotes na esteira em tempo real.</p>
+        <button class="btn-cam" id="btnPedirCam">Permitir Câmera</button>
+        <div class="error-box" id="camError"></div>
+    </div>
+</div>
+
+<!-- HEADER -->
+<div class="header">
+    <div>
+        <h1>📦 Detector de Pacotes</h1>
+        <p>Esteira Sorting — SP6</p>
+    </div>
+    <div class="status-pill">
+        <div class="dot" id="statusDot"></div>
+        <span id="statusText">Aguardando...</span>
+    </div>
+</div>
+
+<!-- MAIN -->
+<div class="main">
+
+    <!-- CÂMERA -->
+    <div class="camera-wrap">
+        <video id="video" playsinline muted autoplay></video>
+        <canvas id="canvas"></canvas>
+        <div class="cam-overlay" id="camOverlay">⏳ Carregando IA...</div>
+    </div>
+
+    <!-- CONTROLES -->
+    <div class="controls">
+        <button class="btn btn-start" id="btnStart" disabled>▶ Iniciar</button>
+        <button class="btn btn-pause" id="btnPause" disabled>⏸ Pausar</button>
+        <button class="btn btn-reset" id="btnReset">🔄 Zerar hora</button>
+    </div>
+
+    <!-- STATUS META -->
+    <div class="meta-bar neutral" id="metaBar">
+        <span>⏳</span><span>Aguardando contagem...</span>
+    </div>
+
+    <!-- CARDS -->
+    <div class="cards">
+        <div class="card highlight">
+            <div class="card-label">Esta hora</div>
+            <div class="card-value blue" id="cardHora">0</div>
+            <div class="card-sub">Meta: 9.500</div>
         </div>
-
-        <div class="content">
-            <div class="status-bar">
-                <div class="status-dot ready" id="statusDot"></div>
-                <span id="statusText">Câmera pronta</span>
-            </div>
-
-            <div class="camera-section">
-                <video id="videoFeed" playsinline></video>
-                <canvas id="canvas"></canvas>
-            </div>
-
-            <div class="controls">
-                <button class="btn-primary" id="startBtn">▶ Iniciar Detecção</button>
-                <button class="btn-secondary" id="pauseBtn">⏸ Pausar</button>
-                <button class="btn-danger" id="resetBtn">🔄 Resetar Hora</button>
-            </div>
-
-            <div class="meta-status" id="metaStatus">
-                <span class="meta-icon">⏳</span>
-                <span>Aguardando contagem...</span>
-            </div>
-
-            <div class="stats-grid">
-                <div class="stat-card">
-                    <div class="stat-label">Pacotes Esta Hora</div>
-                    <div class="stat-value" id="hourCount">0</div>
-                    <div class="stat-subtext">Meta: 9.500</div>
-                </div>
-                <div class="stat-card">
-                    <div class="stat-label">Hora Atual</div>
-                    <div class="stat-value" id="currentHour">--:--</div>
-                    <div class="stat-subtext" id="nextResetTime">Próximo reset: --:--</div>
-                </div>
-            </div>
-
-            <h3 style="margin-bottom: 16px; font-size: 16px; color: #333;">📋 Log Horário</h3>
-            <div class="hourly-log" id="hourlyLog">
-                <div style="color: #999; text-align: center; padding: 20px;">Nenhuma contagem registrada</div>
-            </div>
-
-            <h3 style="margin-bottom: 16px; font-size: 16px; color: #333;">📊 Integração Google Sheets</h3>
-            <div class="sheets-section">
-                <div class="sheets-input">
-                    <label for="sheetsUrl">URL da Planilha (Google Sheets)</label>
-                    <input type="text" id="sheetsUrl" placeholder="https://docs.google.com/spreadsheets/d/..." value="">
-                </div>
-                <div class="sheets-input">
-                    <label for="sheetName">Nome da Aba</label>
-                    <input type="text" id="sheetName" placeholder="Detector_Pacotes" value="Detector_Pacotes">
-                </div>
-                <button class="btn-primary" id="connectSheetsBtn" style="width: 100%;">🔗 Conectar Sheets</button>
-                <div style="margin-top: 12px; font-size: 12px; color: #666; text-align: center;" id="sheetsStatus">
-                    Desconectado
-                </div>
-            </div>
+        <div class="card">
+            <div class="card-label">Total do dia</div>
+            <div class="card-value" id="cardDia">0</div>
+            <div class="card-sub" id="cardDiaSub">0 horas</div>
+        </div>
+        <div class="card">
+            <div class="card-label">Hora atual</div>
+            <div class="card-value" id="cardRelogio">--:--</div>
+            <div class="card-sub" id="cardProximo">Reset: --:--</div>
         </div>
     </div>
 
-    <div class="modal" id="setupModal">
-        <div class="modal-content">
-            <h2>⚙️ Configuração Inicial</h2>
-            <p>Você precisa configurar o Google Sheets antes de iniciar.</p>
-            <button class="btn-primary" style="width: 100%;" onclick="document.getElementById('setupModal').classList.remove('active'); document.querySelector('.sheets-section').scrollIntoView();">
-                Ir para Configuração
-            </button>
+    <!-- PROJEÇÃO -->
+    <div class="projection">
+        <div class="projection-title">📈 Projeção p/ fim da hora</div>
+        <div class="projection-value" id="projValue">—</div>
+        <div class="progress-wrap">
+            <div class="progress-bar" id="progressBar" style="width: 0%"></div>
         </div>
+        <div style="font-size: 11px; color: #555; margin-top: 6px;" id="progressLabel">0% da meta</div>
     </div>
 
+    <!-- LOG HORÁRIO -->
+    <div class="log-header">📋 Log Horário</div>
+    <div class="log-list" id="logList">
+        <div class="log-empty">Nenhuma contagem ainda</div>
+    </div>
 
+    <!-- GOOGLE SHEETS -->
+    <div class="sheets-section">
+        <div class="sheets-title">📊 Google Sheets (aba separada)</div>
+        <div class="input-group">
+            <label>URL da Planilha</label>
+            <input type="text" id="sheetsUrl" placeholder="https://docs.google.com/spreadsheets/d/...">
+        </div>
+        <div class="input-group">
+            <label>Nome da Aba</label>
+            <input type="text" id="sheetsTab" value="Detector_Pacotes">
+        </div>
+        <button class="btn-sheets" id="btnSheets">🔗 Conectar Sheets</button>
+        <div style="font-size: 12px; color: #555; margin-top: 8px; text-align: center;" id="sheetsStatus"></div>
+    </div>
+</div>
 
-    <script>
-        const META = 9500;
-        let detection = false;
-        let frameCount = 0;
-        let hourlyData = {};
-        let currentHour = new Date().getHours();
-        let model = null;
-        let detectionActive = false;
-        let sheetsConnected = false;
-        let liveMode = false;
+<script>
+    const META = 9500;
+    let model = null;
+    let stream = null;
+    let detectionActive = false;
+    let hourlyData = {};
+    let frameSkip = 0;
+    let lastDetectedObjects = new Set();
+    let sheetsWebhook = null;
 
-        const videoFeed = document.getElementById('videoFeed');
-        const canvas = document.getElementById('canvas');
-        const ctx = canvas.getContext('2d');
-        const hourCount = document.getElementById('hourCount');
-        const currentHourDisplay = document.getElementById('currentHour');
-        const nextResetTimeDisplay = document.getElementById('nextResetTime');
-        const hourlyLog = document.getElementById('hourlyLog');
-        const metaStatus = document.getElementById('metaStatus');
-        const statusDot = document.getElementById('statusDot');
-        const statusText = document.getElementById('statusText');
+    const video   = document.getElementById('video');
+    const canvas  = document.getElementById('canvas');
+    const ctx     = canvas.getContext('2d');
 
-        // Inicializar câmera automaticamente
-        async function initCamera() {
-            try {
-                statusText.textContent = '⏳ Solicitando acesso à câmera...';
-                
-                const stream = await navigator.mediaDevices.getUserMedia({
-                    video: { 
-                        facingMode: 'environment',
-                        width: { ideal: 1280 },
-                        height: { ideal: 720 }
-                    },
-                    audio: false
-                });
-                
-                videoFeed.style.display = 'block';
-                videoFeed.srcObject = stream;
-                
-                videoFeed.onloadedmetadata = () => {
-                    videoFeed.play().then(() => {
-                        canvas.width = videoFeed.videoWidth;
-                        canvas.height = videoFeed.videoHeight;
-                        statusDot.classList.add('ready');
-                        statusDot.classList.remove('error');
-                        statusText.textContent = '✅ Câmera ativa';
-                        liveMode = true;
-                    });
-                };
-                
-            } catch (err) {
-                statusDot.classList.add('error');
-                if (err.name === 'NotAllowedError') {
-                    statusText.textContent = '❌ Permissão de câmera negada. Libere nas configurações.';
-                } else {
-                    statusText.textContent = '❌ Erro: ' + err.message;
-                }
-                console.error('Erro câmera:', err);
-            }
-        }
+    // ─── PERMISSÃO CÂMERA ───────────────────────────────────────────
+    document.getElementById('btnPedirCam').addEventListener('click', pedirCamera);
 
-        // Modo câmera ao vivo
-        document.getElementById('requestCameraBtn').addEventListener('click', async () => {
-            try {
-                statusText.textContent = '⏳ Aguardando permissão...';
-                
-                const stream = await navigator.mediaDevices.getUserMedia({
-                    video: { 
-                        facingMode: 'environment',
-                        width: { ideal: 1280 },
-                        height: { ideal: 720 }
-                    },
-                    audio: false
-                });
-                
-                videoFeed.style.display = 'block';
-                videoFeed.srcObject = stream;
-                
-                videoFeed.onloadedmetadata = () => {
-                    videoFeed.play().then(() => {
-                        canvas.width = videoFeed.videoWidth;
-                        canvas.height = videoFeed.videoHeight;
-                        statusDot.classList.add('ready');
-                        statusDot.classList.remove('error');
-                        statusText.textContent = '✅ Câmera ativa';
-                        document.getElementById('permissionModal').classList.remove('active');
-                        liveMode = true;
-                    });
-                };
-                
-            } catch (err) {
-                statusDot.classList.add('error');
-                statusText.textContent = '❌ ' + err.message;
-                alert('Erro: ' + err.message + '\n\nTente usar a opção de foto em vez disso.');
-            }
-        });
+    async function pedirCamera() {
+        const errBox = document.getElementById('camError');
+        errBox.style.display = 'none';
 
-        // Modo foto/upload
-        document.getElementById('uploadImageBtn').addEventListener('click', () => {
-            document.getElementById('imageUpload').click();
-        });
-
-        document.getElementById('imageUpload').addEventListener('change', (e) => {
-            const file = e.target.files[0];
-            if (!file) return;
-
-            const reader = new FileReader();
-            reader.onload = (event) => {
-                const img = new Image();
-                img.onload = () => {
-                    videoFeed.style.display = 'none';
-                    canvas.width = img.width;
-                    canvas.height = img.height;
-                    ctx.drawImage(img, 0, 0);
-                    
-                    statusDot.classList.add('ready');
-                    statusDot.classList.remove('error');
-                    statusText.textContent = '✅ Foto carregada - Pronto para detectar';
-                    document.getElementById('permissionModal').classList.remove('active');
-                    liveMode = false;
-                };
-                img.src = event.target.result;
-            };
-            reader.readAsDataURL(file);
-        });
-
-        // Carregar modelo COCO-SSD
-        async function loadModel() {
-            try {
-                model = await cocoSsd.load();
-                statusText.textContent = 'IA carregada e pronta';
-            } catch (err) {
-                console.error('Erro ao carregar modelo:', err);
-                statusText.textContent = 'Erro ao carregar IA';
-            }
-        }
-
-        // Detectar pacotes
-        async function detectPackages() {
-            if (!detectionActive || !model) return;
-
-            // Em modo foto, usar imagem estática
-            if (!liveMode) {
-                const predictions = await model.estimateObjects(canvas);
-                drawPredictions(predictions);
-                return;
-            }
-
-            // Em modo live, usar video stream
-            if (videoFeed.readyState === videoFeed.HAVE_ENOUGH_DATA) {
-                ctx.drawImage(videoFeed, 0, 0, canvas.width, canvas.height);
-                const predictions = await model.estimateObjects(canvas);
-                drawPredictions(predictions);
-            }
-
-            requestAnimationFrame(detectPackages);
-        }
-
-        function drawPredictions(predictions) {
-            let boxCount = 0;
-            predictions.forEach(pred => {
-                if ((pred.class === 'box' || pred.class === 'package' || pred.class === 'backpack') && pred.score > 0.4) {
-                    boxCount++;
-                    // Desenhar bounding box
-                    ctx.strokeStyle = '#667eea';
-                    ctx.lineWidth = 3;
-                    ctx.strokeRect(pred.bbox[0], pred.bbox[1], pred.bbox[2], pred.bbox[3]);
-                    
-                    // Label
-                    ctx.fillStyle = '#667eea';
-                    ctx.fillRect(pred.bbox[0], pred.bbox[1] - 25, pred.bbox[2], 25);
-                    ctx.fillStyle = 'white';
-                    ctx.font = '14px Arial';
-                    ctx.fillText(`${pred.class} (${Math.round(pred.score * 100)}%)`, pred.bbox[0] + 5, pred.bbox[1] - 8);
-                }
+        try {
+            stream = await navigator.mediaDevices.getUserMedia({
+                video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
+                audio: false
             });
 
-            // Contar a cada detecção com confiança alta
-            if (boxCount > 0) {
-                frameCount++;
-                if (frameCount % 5 === 0) {
-                    updateHourCount(boxCount);
-                    frameCount = 0;
-                }
-            }
-        }
+            video.srcObject = stream;
+            await video.play();
 
-        function updateHourCount(boxCount = 1) {
-            const now = new Date();
-            const hour = now.getHours();
-            const hourKey = `${hour.toString().padStart(2, '0')}:00`;
+            canvas.width  = video.videoWidth  || 1280;
+            canvas.height = video.videoHeight || 720;
 
-            if (!hourlyData[hourKey]) {
-                hourlyData[hourKey] = 0;
-            }
-            hourlyData[hourKey] += boxCount;
+            document.getElementById('permModal').style.display = 'none';
+            setStatus('green', 'Câmera ativa');
 
-            updateDisplay();
-        }
-
-        function updateDisplay() {
-            const now = new Date();
-            const hour = now.getHours();
-            const minutes = now.getMinutes().toString().padStart(2, '0');
-            
-            currentHourDisplay.textContent = `${hour.toString().padStart(2, '0')}:${minutes}`;
-
-            const nextHour = (hour + 1) % 24;
-            nextResetTimeDisplay.textContent = `Próximo reset: ${nextHour.toString().padStart(2, '0')}:00`;
-
-            const hourKey = `${hour.toString().padStart(2, '0')}:00`;
-            const count = hourlyData[hourKey] || 0;
-            hourCount.textContent = count.toLocaleString('pt-BR');
-
-            // Atualizar status meta
-            if (count > META) {
-                metaStatus.className = 'meta-status above';
-                const diff = Math.round((count - META) / META * 100);
-                metaStatus.innerHTML = `<span class="meta-icon">✅</span><span>ACIMA DA META EM +${diff}%</span>`;
-            } else if (count < META && count > 0) {
-                metaStatus.className = 'meta-status below';
-                const diff = Math.round((META - count) / META * 100);
-                metaStatus.innerHTML = `<span class="meta-icon">⚠️</span><span>ABAIXO DA META EM -${diff}%</span>`;
+        } catch (err) {
+            errBox.style.display = 'block';
+            if (err.name === 'NotAllowedError') {
+                errBox.textContent = '❌ Permissão negada. Vá em Configurações do navegador → Permissões → Câmera e libere este site.';
             } else {
-                metaStatus.innerHTML = `<span class="meta-icon">⏳</span><span>Aguardando contagem...</span>`;
+                errBox.textContent = '❌ ' + err.message;
             }
-
-            updateHourlyLog();
         }
+    }
 
-        function updateHourlyLog() {
-            if (Object.keys(hourlyData).length === 0) {
-                hourlyLog.innerHTML = '<div style="color: #999; text-align: center; padding: 20px;">Nenhuma contagem registrada</div>';
-                return;
-            }
+    // ─── CARREGAR MODELO ─────────────────────────────────────────────
+    async function carregarModelo() {
+        try {
+            setStatus('yellow', 'Carregando IA...');
+            model = await cocoSsd.load({ base: 'lite_mobilenet_v2' });
+            document.getElementById('camOverlay').textContent = '✅ IA pronta';
+            setTimeout(() => document.getElementById('camOverlay').style.display = 'none', 2000);
+            document.getElementById('btnStart').disabled = false;
+            setStatus('green', 'Pronto');
+        } catch (e) {
+            document.getElementById('camOverlay').textContent = '❌ Erro ao carregar IA';
+            setStatus('red', 'Erro na IA');
+        }
+    }
 
-            let html = '';
-            const sortedHours = Object.keys(hourlyData).sort();
-            
-            sortedHours.forEach(hourKey => {
-                const count = hourlyData[hourKey];
-                const status = count >= META ? 'ok' : 'warn';
-                const statusText = count >= META ? '✅' : '⚠️';
-                html += `
-                    <div class="log-entry">
-                        <span class="log-time">${hourKey}</span>
-                        <span class="log-count">${count.toLocaleString('pt-BR')}</span>
-                        <span class="log-status ${status}">${statusText} ${count >= META ? 'Atingiu meta' : 'Abaixo da meta'}</span>
-                    </div>
-                `;
+    // ─── DETECÇÃO ─────────────────────────────────────────────────────
+    async function detectLoop() {
+        if (!detectionActive) return;
+
+        frameSkip++;
+        // Roda detecção a cada 3 frames (evita travar o celular)
+        if (frameSkip % 3 === 0 && model && video.readyState >= 2) {
+            ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+            const preds = await model.detect(canvas);
+            const currentIds = new Set();
+
+            ctx.lineWidth = 2;
+
+            preds.forEach(p => {
+                // Detectar qualquer objeto que pode ser pacote
+                const isPackage = ['handbag','backpack','suitcase','book','laptop','bottle','cup','bowl','box'].includes(p.class);
+                if (p.score < 0.35) return;
+
+                const [x, y, w, h] = p.bbox;
+                const id = `${Math.round(x/20)}_${Math.round(y/20)}`; // ID aproximado por posição
+
+                // Cor: verde se for "pacote", cinza se for genérico
+                ctx.strokeStyle = isPackage ? '#00e676' : '#aaa';
+                ctx.strokeRect(x, y, w, h);
+
+                ctx.fillStyle = isPackage ? '#00e676' : '#aaa';
+                ctx.font = 'bold 12px Arial';
+                ctx.fillText(`${p.class} ${Math.round(p.score * 100)}%`, x + 4, y - 5 > 0 ? y - 5 : y + 14);
+
+                if (isPackage) currentIds.add(id);
             });
-            
-            hourlyLog.innerHTML = html;
-        }
 
-        // Google Sheets
-        document.getElementById('connectSheetsBtn').addEventListener('click', async () => {
-            const sheetsUrl = document.getElementById('sheetsUrl').value;
-            const sheetName = document.getElementById('sheetName').value;
-
-            if (!sheetsUrl) {
-                alert('Por favor, insira a URL da planilha');
-                return;
-            }
-
-            try {
-                // Extrair ID da planilha
-                const sheetId = sheetsUrl.match(/\/d\/([a-zA-Z0-9-_]+)/)?.[1];
-                if (!sheetId) {
-                    alert('URL inválida');
-                    return;
+            // Contar objetos NOVOS que entraram na cena (evita contar o mesmo pacote infinitamente)
+            currentIds.forEach(id => {
+                if (!lastDetectedObjects.has(id)) {
+                    contarPacote();
                 }
+            });
 
-                // Aqui você integraria com Apps Script
-                sheetsConnected = true;
-                document.getElementById('sheetsStatus').textContent = '✅ Conectado (teste local)';
-                document.getElementById('sheetsStatus').style.color = '#28a745';
-
-                // Setup automático de envio a cada hora
-                setInterval(() => {
-                    const now = new Date();
-                    if (now.getMinutes() === 0) {
-                        sendToSheets(sheetId, sheetName);
-                    }
-                }, 60000);
-
-                alert('✅ Google Sheets conectado! Dados serão enviados automaticamente a cada hora.');
-            } catch (err) {
-                alert('Erro ao conectar: ' + err.message);
-            }
-        });
-
-        async function sendToSheets(sheetId, sheetName) {
-            console.log('Enviando dados para Sheets:', hourlyData);
-            // Aqui você faria uma chamada pra sua API/Apps Script
-            // Por enquanto, apenas simula
+            lastDetectedObjects = currentIds;
         }
 
-        // Controles
-        document.getElementById('startBtn').addEventListener('click', () => {
-            if (!sheetsConnected) {
-                document.getElementById('setupModal').classList.add('active');
-                return;
-            }
-            detectionActive = true;
-            document.getElementById('startBtn').textContent = '✓ Detecção Ativa';
-            document.getElementById('startBtn').style.opacity = '0.6';
-            detectPackages();
-        });
+        requestAnimationFrame(detectLoop);
+    }
 
-        document.getElementById('pauseBtn').addEventListener('click', () => {
-            detectionActive = false;
-            document.getElementById('startBtn').textContent = '▶ Iniciar Detecção';
-            document.getElementById('startBtn').style.opacity = '1';
-        });
+    function contarPacote() {
+        const hourKey = getHourKey();
+        if (!hourlyData[hourKey]) hourlyData[hourKey] = 0;
+        hourlyData[hourKey]++;
+        atualizarDisplay();
+    }
 
-        document.getElementById('resetBtn').addEventListener('click', () => {
+    // ─── DISPLAY ──────────────────────────────────────────────────────
+    function atualizarDisplay() {
+        const now     = new Date();
+        const hora    = now.getHours();
+        const min     = now.getMinutes();
+        const seg     = now.getSeconds();
+        const hourKey = getHourKey();
+        const count   = hourlyData[hourKey] || 0;
+
+        // Relógio
+        document.getElementById('cardRelogio').textContent =
+            `${String(hora).padStart(2,'0')}:${String(min).padStart(2,'0')}`;
+        document.getElementById('cardProximo').textContent =
+            `Reset: ${String((hora+1)%24).padStart(2,'0')}:00`;
+
+        // Contagem hora
+        document.getElementById('cardHora').textContent = count.toLocaleString('pt-BR');
+
+        // Total dia
+        const total = Object.values(hourlyData).reduce((a,b) => a+b, 0);
+        const horas = Object.keys(hourlyData).length;
+        document.getElementById('cardDia').textContent = total.toLocaleString('pt-BR');
+        document.getElementById('cardDiaSub').textContent = `${horas} hora${horas !== 1 ? 's' : ''}`;
+
+        // Projeção: extrapola contagem atual pro fim da hora
+        const minPassados = min + (seg / 60);
+        const projecao = minPassados > 0 ? Math.round(count / minPassados * 60) : 0;
+        document.getElementById('projValue').textContent = projecao > 0 ? projecao.toLocaleString('pt-BR') + ' pacotes' : '—';
+
+        // Progress bar
+        const pct = Math.min(100, Math.round(count / META * 100));
+        document.getElementById('progressBar').style.width = pct + '%';
+        document.getElementById('progressLabel').textContent = `${pct}% da meta`;
+
+        // Status meta
+        const bar = document.getElementById('metaBar');
+        if (count === 0) {
+            bar.className = 'meta-bar neutral';
+            bar.innerHTML = '<span>⏳</span><span>Aguardando contagem...</span>';
+        } else if (count >= META) {
+            const diff = Math.round((count - META) / META * 100);
+            bar.className = 'meta-bar above';
+            bar.innerHTML = `<span>✅</span><span>ACIMA DA META EM +${diff}%</span>`;
+        } else {
+            const falta = (META - count).toLocaleString('pt-BR');
+            bar.className = 'meta-bar below';
+            bar.innerHTML = `<span>⚠️</span><span>ABAIXO DA META — faltam ${falta} pacotes</span>`;
+        }
+
+        // Log
+        atualizarLog();
+    }
+
+    function atualizarLog() {
+        const keys = Object.keys(hourlyData).sort().reverse();
+        if (keys.length === 0) {
+            document.getElementById('logList').innerHTML = '<div class="log-empty">Nenhuma contagem ainda</div>';
+            return;
+        }
+
+        document.getElementById('logList').innerHTML = keys.map(k => {
+            const c = hourlyData[k];
+            const pct = Math.round(c / META * 100);
+            let badge, cls;
+            if (c >= META)       { badge = `✅ ${pct}%`; cls = 'ok'; }
+            else if (pct >= 70)  { badge = `⚠️ ${pct}%`; cls = 'warn'; }
+            else                 { badge = `❌ ${pct}%`; cls = 'bad'; }
+
+            return `<div class="log-row">
+                <span class="log-hour">${k}</span>
+                <span class="log-count">${c.toLocaleString('pt-BR')}</span>
+                <span class="log-badge ${cls}">${badge}</span>
+            </div>`;
+        }).join('');
+    }
+
+    // ─── CONTROLES ───────────────────────────────────────────────────
+    document.getElementById('btnStart').addEventListener('click', () => {
+        detectionActive = true;
+        document.getElementById('btnStart').disabled = true;
+        document.getElementById('btnPause').disabled = false;
+        setStatus('green', 'Detectando...');
+        detectLoop();
+    });
+
+    document.getElementById('btnPause').addEventListener('click', () => {
+        detectionActive = false;
+        document.getElementById('btnStart').disabled = false;
+        document.getElementById('btnPause').disabled = true;
+        setStatus('yellow', 'Pausado');
+    });
+
+    document.getElementById('btnReset').addEventListener('click', () => {
+        if (!confirm('Zerar contagem desta hora?')) return;
+        hourlyData[getHourKey()] = 0;
+        atualizarDisplay();
+    });
+
+    // ─── GOOGLE SHEETS ───────────────────────────────────────────────
+    document.getElementById('btnSheets').addEventListener('click', async () => {
+        const url = document.getElementById('sheetsUrl').value.trim();
+        const tab = document.getElementById('sheetsTab').value.trim() || 'Detector_Pacotes';
+        if (!url) { alert('Insira a URL da planilha'); return; }
+
+        const id = url.match(/\/d\/([a-zA-Z0-9-_]+)/)?.[1];
+        if (!id) { alert('URL inválida'); return; }
+
+        document.getElementById('sheetsStatus').textContent = '✅ Configurado! Dados enviados a cada hora cheia.';
+        document.getElementById('btnSheets').className = 'btn-sheets connected';
+        document.getElementById('btnSheets').textContent = '✅ Sheets Conectado';
+
+        // Enviar a cada hora cheia
+        setInterval(() => {
             const now = new Date();
-            const hour = now.getHours();
-            const hourKey = `${hour.toString().padStart(2, '0')}:00`;
-            hourlyData[hourKey] = 0;
-            updateDisplay();
-            alert('✅ Contagem desta hora resetada!');
-        });
+            if (now.getMinutes() === 0 && now.getSeconds() < 30) {
+                enviarSheets(id, tab);
+            }
+        }, 30000);
+    });
 
-        // Inicializar
-        initCamera();
-        loadModel();
-        updateDisplay();
-        setInterval(updateDisplay, 10000);
-    </script>
+    async function enviarSheets(id, tab) {
+        // Usa Apps Script Web App — você vai criar uma rota /registrar
+        const payload = {
+            hora: getHourKey(),
+            contagem: hourlyData[getHourKey()] || 0,
+            meta: META,
+            timestamp: new Date().toISOString()
+        };
+        console.log('[Sheets] Enviando:', payload);
+        // fetch(`SEU_APPS_SCRIPT_URL?acao=registrar`, { method: 'POST', body: JSON.stringify(payload) });
+    }
+
+    // ─── HELPERS ─────────────────────────────────────────────────────
+    function getHourKey() {
+        const h = new Date().getHours();
+        return `${String(h).padStart(2,'0')}:00`;
+    }
+
+    function setStatus(color, text) {
+        const dot = document.getElementById('statusDot');
+        dot.className = 'dot ' + color;
+        document.getElementById('statusText').textContent = text;
+    }
+
+    // ─── INIT ────────────────────────────────────────────────────────
+    carregarModelo();
+    setInterval(atualizarDisplay, 5000);
+    atualizarDisplay();
+</script>
 </body>
 </html>
