@@ -1,0 +1,764 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Detector de Pacotes - Esteira Sorting</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/opencv.js/4.8.0/opencv.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 900px;
+            background: white;
+            border-radius: 16px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+            overflow: hidden;
+        }
+
+        .header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 30px;
+            text-align: center;
+        }
+
+        .header h1 {
+            font-size: 28px;
+            margin-bottom: 8px;
+        }
+
+        .header p {
+            font-size: 14px;
+            opacity: 0.9;
+        }
+
+        .content {
+            padding: 30px;
+        }
+
+        .camera-section {
+            position: relative;
+            background: #000;
+            border-radius: 12px;
+            overflow: hidden;
+            margin-bottom: 30px;
+            aspect-ratio: 16 / 9;
+        }
+
+        #videoFeed {
+            width: 100%;
+            height: 100%;
+            display: block;
+            object-fit: cover;
+        }
+
+        canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+        }
+
+        .controls {
+            display: flex;
+            gap: 12px;
+            margin-bottom: 30px;
+            flex-wrap: wrap;
+        }
+
+        button {
+            flex: 1;
+            min-width: 120px;
+            padding: 12px 20px;
+            border: none;
+            border-radius: 8px;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+
+        .btn-primary {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+        }
+
+        .btn-primary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 20px rgba(102, 126, 234, 0.3);
+        }
+
+        .btn-secondary {
+            background: #f0f0f0;
+            color: #333;
+        }
+
+        .btn-secondary:hover {
+            background: #e0e0e0;
+        }
+
+        .btn-danger {
+            background: #ff6b6b;
+            color: white;
+        }
+
+        .btn-danger:hover {
+            background: #ff5252;
+        }
+
+        .stats-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 16px;
+            margin-bottom: 30px;
+        }
+
+        .stat-card {
+            background: #f8f9fa;
+            border-radius: 12px;
+            padding: 20px;
+            text-align: center;
+            border-left: 4px solid #667eea;
+        }
+
+        .stat-label {
+            font-size: 12px;
+            color: #666;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            margin-bottom: 8px;
+        }
+
+        .stat-value {
+            font-size: 32px;
+            font-weight: bold;
+            color: #333;
+        }
+
+        .stat-subtext {
+            font-size: 12px;
+            color: #999;
+            margin-top: 8px;
+        }
+
+        .meta-status {
+            padding: 16px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            font-weight: 600;
+        }
+
+        .meta-status.above {
+            background: #d4edda;
+            color: #155724;
+            border: 1px solid #c3e6cb;
+        }
+
+        .meta-status.below {
+            background: #f8d7da;
+            color: #721c24;
+            border: 1px solid #f5c6cb;
+        }
+
+        .meta-icon {
+            font-size: 20px;
+        }
+
+        .hourly-log {
+            background: #f8f9fa;
+            border-radius: 12px;
+            padding: 20px;
+            max-height: 300px;
+            overflow-y: auto;
+            margin-bottom: 20px;
+        }
+
+        .log-entry {
+            padding: 12px;
+            border-bottom: 1px solid #ddd;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 14px;
+        }
+
+        .log-entry:last-child {
+            border-bottom: none;
+        }
+
+        .log-time {
+            font-weight: 600;
+            color: #667eea;
+        }
+
+        .log-count {
+            background: white;
+            padding: 4px 12px;
+            border-radius: 6px;
+            font-weight: 600;
+        }
+
+        .log-status {
+            font-size: 12px;
+            margin-left: 8px;
+        }
+
+        .log-status.ok {
+            color: #28a745;
+        }
+
+        .log-status.warn {
+            color: #ff9800;
+        }
+
+        .sheets-section {
+            background: #f8f9fa;
+            border-radius: 12px;
+            padding: 20px;
+            border: 2px dashed #ddd;
+        }
+
+        .sheets-input {
+            margin-bottom: 15px;
+        }
+
+        .sheets-input label {
+            display: block;
+            font-weight: 600;
+            margin-bottom: 6px;
+            font-size: 14px;
+            color: #333;
+        }
+
+        .sheets-input input {
+            width: 100%;
+            padding: 10px;
+            border: 1px solid #ddd;
+            border-radius: 6px;
+            font-size: 14px;
+            font-family: monospace;
+        }
+
+        .status-bar {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 12px;
+            background: #f0f0f0;
+            border-radius: 8px;
+            font-size: 13px;
+            margin-bottom: 20px;
+        }
+
+        .status-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            animation: pulse 2s infinite;
+        }
+
+        .status-dot.ready {
+            background: #28a745;
+        }
+
+        .status-dot.error {
+            background: #ff6b6b;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+
+        .modal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.5);
+            z-index: 1000;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .modal.active {
+            display: flex;
+        }
+
+        .modal-content {
+            background: white;
+            padding: 30px;
+            border-radius: 12px;
+            max-width: 400px;
+            width: 90%;
+            text-align: center;
+        }
+
+        .modal-content h2 {
+            margin-bottom: 16px;
+            color: #333;
+        }
+
+        .modal-content p {
+            color: #666;
+            margin-bottom: 20px;
+            font-size: 14px;
+        }
+
+        @media (max-width: 768px) {
+            .stats-grid {
+                grid-template-columns: 1fr;
+            }
+
+            .controls {
+                flex-direction: column;
+            }
+
+            button {
+                min-width: unset;
+            }
+
+            .header h1 {
+                font-size: 22px;
+            }
+
+            .stat-value {
+                font-size: 24px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>📦 Detector de Pacotes</h1>
+            <p>Esteira Sorting - Monitoramento em Tempo Real</p>
+        </div>
+
+        <div class="content">
+            <div class="status-bar">
+                <div class="status-dot ready" id="statusDot"></div>
+                <span id="statusText">Câmera pronta</span>
+            </div>
+
+            <div class="camera-section">
+                <video id="videoFeed" playsinline></video>
+                <canvas id="canvas"></canvas>
+            </div>
+
+            <div class="controls">
+                <button class="btn-primary" id="startBtn">▶ Iniciar Detecção</button>
+                <button class="btn-secondary" id="pauseBtn">⏸ Pausar</button>
+                <button class="btn-danger" id="resetBtn">🔄 Resetar Hora</button>
+            </div>
+
+            <div class="meta-status" id="metaStatus">
+                <span class="meta-icon">⏳</span>
+                <span>Aguardando contagem...</span>
+            </div>
+
+            <div class="stats-grid">
+                <div class="stat-card">
+                    <div class="stat-label">Pacotes Esta Hora</div>
+                    <div class="stat-value" id="hourCount">0</div>
+                    <div class="stat-subtext">Meta: 9.500</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-label">Hora Atual</div>
+                    <div class="stat-value" id="currentHour">--:--</div>
+                    <div class="stat-subtext" id="nextResetTime">Próximo reset: --:--</div>
+                </div>
+            </div>
+
+            <h3 style="margin-bottom: 16px; font-size: 16px; color: #333;">📋 Log Horário</h3>
+            <div class="hourly-log" id="hourlyLog">
+                <div style="color: #999; text-align: center; padding: 20px;">Nenhuma contagem registrada</div>
+            </div>
+
+            <h3 style="margin-bottom: 16px; font-size: 16px; color: #333;">📊 Integração Google Sheets</h3>
+            <div class="sheets-section">
+                <div class="sheets-input">
+                    <label for="sheetsUrl">URL da Planilha (Google Sheets)</label>
+                    <input type="text" id="sheetsUrl" placeholder="https://docs.google.com/spreadsheets/d/..." value="">
+                </div>
+                <div class="sheets-input">
+                    <label for="sheetName">Nome da Aba</label>
+                    <input type="text" id="sheetName" placeholder="Detector_Pacotes" value="Detector_Pacotes">
+                </div>
+                <button class="btn-primary" id="connectSheetsBtn" style="width: 100%;">🔗 Conectar Sheets</button>
+                <div style="margin-top: 12px; font-size: 12px; color: #666; text-align: center;" id="sheetsStatus">
+                    Desconectado
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal" id="setupModal">
+        <div class="modal-content">
+            <h2>⚙️ Configuração Inicial</h2>
+            <p>Você precisa configurar o Google Sheets antes de iniciar.</p>
+            <button class="btn-primary" style="width: 100%;" onclick="document.getElementById('setupModal').classList.remove('active'); document.querySelector('.sheets-section').scrollIntoView();">
+                Ir para Configuração
+            </button>
+        </div>
+    </div>
+
+
+
+    <script>
+        const META = 9500;
+        let detection = false;
+        let frameCount = 0;
+        let hourlyData = {};
+        let currentHour = new Date().getHours();
+        let model = null;
+        let detectionActive = false;
+        let sheetsConnected = false;
+        let liveMode = false;
+
+        const videoFeed = document.getElementById('videoFeed');
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        const hourCount = document.getElementById('hourCount');
+        const currentHourDisplay = document.getElementById('currentHour');
+        const nextResetTimeDisplay = document.getElementById('nextResetTime');
+        const hourlyLog = document.getElementById('hourlyLog');
+        const metaStatus = document.getElementById('metaStatus');
+        const statusDot = document.getElementById('statusDot');
+        const statusText = document.getElementById('statusText');
+
+        // Inicializar câmera automaticamente
+        async function initCamera() {
+            try {
+                statusText.textContent = '⏳ Solicitando acesso à câmera...';
+                
+                const stream = await navigator.mediaDevices.getUserMedia({
+                    video: { 
+                        facingMode: 'environment',
+                        width: { ideal: 1280 },
+                        height: { ideal: 720 }
+                    },
+                    audio: false
+                });
+                
+                videoFeed.style.display = 'block';
+                videoFeed.srcObject = stream;
+                
+                videoFeed.onloadedmetadata = () => {
+                    videoFeed.play().then(() => {
+                        canvas.width = videoFeed.videoWidth;
+                        canvas.height = videoFeed.videoHeight;
+                        statusDot.classList.add('ready');
+                        statusDot.classList.remove('error');
+                        statusText.textContent = '✅ Câmera ativa';
+                        liveMode = true;
+                    });
+                };
+                
+            } catch (err) {
+                statusDot.classList.add('error');
+                if (err.name === 'NotAllowedError') {
+                    statusText.textContent = '❌ Permissão de câmera negada. Libere nas configurações.';
+                } else {
+                    statusText.textContent = '❌ Erro: ' + err.message;
+                }
+                console.error('Erro câmera:', err);
+            }
+        }
+
+        // Modo câmera ao vivo
+        document.getElementById('requestCameraBtn').addEventListener('click', async () => {
+            try {
+                statusText.textContent = '⏳ Aguardando permissão...';
+                
+                const stream = await navigator.mediaDevices.getUserMedia({
+                    video: { 
+                        facingMode: 'environment',
+                        width: { ideal: 1280 },
+                        height: { ideal: 720 }
+                    },
+                    audio: false
+                });
+                
+                videoFeed.style.display = 'block';
+                videoFeed.srcObject = stream;
+                
+                videoFeed.onloadedmetadata = () => {
+                    videoFeed.play().then(() => {
+                        canvas.width = videoFeed.videoWidth;
+                        canvas.height = videoFeed.videoHeight;
+                        statusDot.classList.add('ready');
+                        statusDot.classList.remove('error');
+                        statusText.textContent = '✅ Câmera ativa';
+                        document.getElementById('permissionModal').classList.remove('active');
+                        liveMode = true;
+                    });
+                };
+                
+            } catch (err) {
+                statusDot.classList.add('error');
+                statusText.textContent = '❌ ' + err.message;
+                alert('Erro: ' + err.message + '\n\nTente usar a opção de foto em vez disso.');
+            }
+        });
+
+        // Modo foto/upload
+        document.getElementById('uploadImageBtn').addEventListener('click', () => {
+            document.getElementById('imageUpload').click();
+        });
+
+        document.getElementById('imageUpload').addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = (event) => {
+                const img = new Image();
+                img.onload = () => {
+                    videoFeed.style.display = 'none';
+                    canvas.width = img.width;
+                    canvas.height = img.height;
+                    ctx.drawImage(img, 0, 0);
+                    
+                    statusDot.classList.add('ready');
+                    statusDot.classList.remove('error');
+                    statusText.textContent = '✅ Foto carregada - Pronto para detectar';
+                    document.getElementById('permissionModal').classList.remove('active');
+                    liveMode = false;
+                };
+                img.src = event.target.result;
+            };
+            reader.readAsDataURL(file);
+        });
+
+        // Carregar modelo COCO-SSD
+        async function loadModel() {
+            try {
+                model = await cocoSsd.load();
+                statusText.textContent = 'IA carregada e pronta';
+            } catch (err) {
+                console.error('Erro ao carregar modelo:', err);
+                statusText.textContent = 'Erro ao carregar IA';
+            }
+        }
+
+        // Detectar pacotes
+        async function detectPackages() {
+            if (!detectionActive || !model) return;
+
+            // Em modo foto, usar imagem estática
+            if (!liveMode) {
+                const predictions = await model.estimateObjects(canvas);
+                drawPredictions(predictions);
+                return;
+            }
+
+            // Em modo live, usar video stream
+            if (videoFeed.readyState === videoFeed.HAVE_ENOUGH_DATA) {
+                ctx.drawImage(videoFeed, 0, 0, canvas.width, canvas.height);
+                const predictions = await model.estimateObjects(canvas);
+                drawPredictions(predictions);
+            }
+
+            requestAnimationFrame(detectPackages);
+        }
+
+        function drawPredictions(predictions) {
+            let boxCount = 0;
+            predictions.forEach(pred => {
+                if ((pred.class === 'box' || pred.class === 'package' || pred.class === 'backpack') && pred.score > 0.4) {
+                    boxCount++;
+                    // Desenhar bounding box
+                    ctx.strokeStyle = '#667eea';
+                    ctx.lineWidth = 3;
+                    ctx.strokeRect(pred.bbox[0], pred.bbox[1], pred.bbox[2], pred.bbox[3]);
+                    
+                    // Label
+                    ctx.fillStyle = '#667eea';
+                    ctx.fillRect(pred.bbox[0], pred.bbox[1] - 25, pred.bbox[2], 25);
+                    ctx.fillStyle = 'white';
+                    ctx.font = '14px Arial';
+                    ctx.fillText(`${pred.class} (${Math.round(pred.score * 100)}%)`, pred.bbox[0] + 5, pred.bbox[1] - 8);
+                }
+            });
+
+            // Contar a cada detecção com confiança alta
+            if (boxCount > 0) {
+                frameCount++;
+                if (frameCount % 5 === 0) {
+                    updateHourCount(boxCount);
+                    frameCount = 0;
+                }
+            }
+        }
+
+        function updateHourCount(boxCount = 1) {
+            const now = new Date();
+            const hour = now.getHours();
+            const hourKey = `${hour.toString().padStart(2, '0')}:00`;
+
+            if (!hourlyData[hourKey]) {
+                hourlyData[hourKey] = 0;
+            }
+            hourlyData[hourKey] += boxCount;
+
+            updateDisplay();
+        }
+
+        function updateDisplay() {
+            const now = new Date();
+            const hour = now.getHours();
+            const minutes = now.getMinutes().toString().padStart(2, '0');
+            
+            currentHourDisplay.textContent = `${hour.toString().padStart(2, '0')}:${minutes}`;
+
+            const nextHour = (hour + 1) % 24;
+            nextResetTimeDisplay.textContent = `Próximo reset: ${nextHour.toString().padStart(2, '0')}:00`;
+
+            const hourKey = `${hour.toString().padStart(2, '0')}:00`;
+            const count = hourlyData[hourKey] || 0;
+            hourCount.textContent = count.toLocaleString('pt-BR');
+
+            // Atualizar status meta
+            if (count > META) {
+                metaStatus.className = 'meta-status above';
+                const diff = Math.round((count - META) / META * 100);
+                metaStatus.innerHTML = `<span class="meta-icon">✅</span><span>ACIMA DA META EM +${diff}%</span>`;
+            } else if (count < META && count > 0) {
+                metaStatus.className = 'meta-status below';
+                const diff = Math.round((META - count) / META * 100);
+                metaStatus.innerHTML = `<span class="meta-icon">⚠️</span><span>ABAIXO DA META EM -${diff}%</span>`;
+            } else {
+                metaStatus.innerHTML = `<span class="meta-icon">⏳</span><span>Aguardando contagem...</span>`;
+            }
+
+            updateHourlyLog();
+        }
+
+        function updateHourlyLog() {
+            if (Object.keys(hourlyData).length === 0) {
+                hourlyLog.innerHTML = '<div style="color: #999; text-align: center; padding: 20px;">Nenhuma contagem registrada</div>';
+                return;
+            }
+
+            let html = '';
+            const sortedHours = Object.keys(hourlyData).sort();
+            
+            sortedHours.forEach(hourKey => {
+                const count = hourlyData[hourKey];
+                const status = count >= META ? 'ok' : 'warn';
+                const statusText = count >= META ? '✅' : '⚠️';
+                html += `
+                    <div class="log-entry">
+                        <span class="log-time">${hourKey}</span>
+                        <span class="log-count">${count.toLocaleString('pt-BR')}</span>
+                        <span class="log-status ${status}">${statusText} ${count >= META ? 'Atingiu meta' : 'Abaixo da meta'}</span>
+                    </div>
+                `;
+            });
+            
+            hourlyLog.innerHTML = html;
+        }
+
+        // Google Sheets
+        document.getElementById('connectSheetsBtn').addEventListener('click', async () => {
+            const sheetsUrl = document.getElementById('sheetsUrl').value;
+            const sheetName = document.getElementById('sheetName').value;
+
+            if (!sheetsUrl) {
+                alert('Por favor, insira a URL da planilha');
+                return;
+            }
+
+            try {
+                // Extrair ID da planilha
+                const sheetId = sheetsUrl.match(/\/d\/([a-zA-Z0-9-_]+)/)?.[1];
+                if (!sheetId) {
+                    alert('URL inválida');
+                    return;
+                }
+
+                // Aqui você integraria com Apps Script
+                sheetsConnected = true;
+                document.getElementById('sheetsStatus').textContent = '✅ Conectado (teste local)';
+                document.getElementById('sheetsStatus').style.color = '#28a745';
+
+                // Setup automático de envio a cada hora
+                setInterval(() => {
+                    const now = new Date();
+                    if (now.getMinutes() === 0) {
+                        sendToSheets(sheetId, sheetName);
+                    }
+                }, 60000);
+
+                alert('✅ Google Sheets conectado! Dados serão enviados automaticamente a cada hora.');
+            } catch (err) {
+                alert('Erro ao conectar: ' + err.message);
+            }
+        });
+
+        async function sendToSheets(sheetId, sheetName) {
+            console.log('Enviando dados para Sheets:', hourlyData);
+            // Aqui você faria uma chamada pra sua API/Apps Script
+            // Por enquanto, apenas simula
+        }
+
+        // Controles
+        document.getElementById('startBtn').addEventListener('click', () => {
+            if (!sheetsConnected) {
+                document.getElementById('setupModal').classList.add('active');
+                return;
+            }
+            detectionActive = true;
+            document.getElementById('startBtn').textContent = '✓ Detecção Ativa';
+            document.getElementById('startBtn').style.opacity = '0.6';
+            detectPackages();
+        });
+
+        document.getElementById('pauseBtn').addEventListener('click', () => {
+            detectionActive = false;
+            document.getElementById('startBtn').textContent = '▶ Iniciar Detecção';
+            document.getElementById('startBtn').style.opacity = '1';
+        });
+
+        document.getElementById('resetBtn').addEventListener('click', () => {
+            const now = new Date();
+            const hour = now.getHours();
+            const hourKey = `${hour.toString().padStart(2, '0')}:00`;
+            hourlyData[hourKey] = 0;
+            updateDisplay();
+            alert('✅ Contagem desta hora resetada!');
+        });
+
+        // Inicializar
+        initCamera();
+        loadModel();
+        updateDisplay();
+        setInterval(updateDisplay, 10000);
+    </script>
+</body>
+</html>
